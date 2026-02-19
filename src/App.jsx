@@ -240,19 +240,20 @@ export default function App() {
         }));
       }
     }
-    async function onUp() {
+    function onUp() {
       const d = dragRef.current;
       if (!d) return;
       dragRef.current = null;
       setActive(false);
-      // Save final positions to DB — works for both mouse and touch
+      // Read latest events state and save changed ones to DB
       setEvents(prev => {
-        let changed;
-        if (d.type === "move")   changed = prev.filter(ev => d.ids && d.ids.includes(ev.id));
-        if (d.type === "resize") changed = prev.filter(ev => ev.id === d.evId);
-        if (changed && changed.length > 0) {
-          changed.forEach(ev => supabase.from("events").update(evToDB(ev)).eq("id", ev.id));
-        }
+        const ids = d.type === "move" ? (d.ids || []) : [d.evId];
+        const changed = prev.filter(ev => ids.includes(ev.id));
+        changed.forEach(ev => {
+          supabase.from("events").update(evToDB(ev)).eq("id", ev.id).then(({ error }) => {
+            if (error) console.error("Save error:", error);
+          });
+        });
         return prev;
       });
     }
