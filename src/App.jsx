@@ -254,9 +254,22 @@ export default function App() {
         return prev;
       });
     }
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup",   onUp);
-    return () => { window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); };
+    // Touch support — extract coords from first touch point, reuse same move/up logic
+    function onTouchMove(e) { const t = e.touches[0]; if (t) onMove({ clientX:t.clientX, clientY:t.clientY }); }
+    function onTouchEnd()   { onUp(); }
+
+    window.addEventListener("mousemove",   onMove);
+    window.addEventListener("mouseup",     onUp);
+    window.addEventListener("touchmove",   onTouchMove, { passive:true });
+    window.addEventListener("touchend",    onTouchEnd);
+    window.addEventListener("touchcancel", onTouchEnd);
+    return () => {
+      window.removeEventListener("mousemove",   onMove);
+      window.removeEventListener("mouseup",     onUp);
+      window.removeEventListener("touchmove",   onTouchMove);
+      window.removeEventListener("touchend",    onTouchEnd);
+      window.removeEventListener("touchcancel", onTouchEnd);
+    };
   }, []);
 
   /* ── Drag / resize ──────────────────────────────────────────── */
@@ -264,12 +277,13 @@ export default function App() {
     e.preventDefault(); e.stopPropagation();
     const ev = events.find(x => x.id === evId);
     if (!ev) return;
-    const ids  = ev.gid ? events.filter(x => x.gid === ev.gid).map(x => x.id) : [evId];
-    const rect = gridEl.current.getBoundingClientRect();
+    const ids    = ev.gid ? events.filter(x => x.gid === ev.gid).map(x => x.id) : [evId];
+    const rect   = gridEl.current.getBoundingClientRect();
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
     dragRef.current = {
       type:"move", ids,
       anchorDk: ev.dk, anchorStart: ev.start,
-      grabOffY: e.clientY - rect.top - toY(ev.start),
+      grabOffY: clientY - rect.top - toY(ev.start),
       snap: events.map(x => ({ id:x.id, dk:x.dk, start:x.start })),
     };
     setActive(true);
@@ -279,7 +293,8 @@ export default function App() {
     e.preventDefault(); e.stopPropagation();
     const ev = events.find(x => x.id === evId);
     if (!ev) return;
-    dragRef.current = { type:"resize", evId, ids:[evId], snapDur:ev.dur, snapStart:ev.start, startY:e.clientY };
+    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+    dragRef.current = { type:"resize", evId, ids:[evId], snapDur:ev.dur, snapStart:ev.start, startY:clientY };
     setActive(true);
   }
 
@@ -524,6 +539,7 @@ export default function App() {
                 return (
                   <div key={ev.id} className="evb"
                     onMouseDown={e => { if (groupMode) { e.stopPropagation(); toggleSelect(ev.id); return; } beginMove(e, ev.id); }}
+                    onTouchStart={e => { if (!groupMode) beginMove(e, ev.id); }}
                     onDoubleClick={e => { e.stopPropagation(); if (!groupMode) setModal({ type:"edit", event:ev }); }}
                     style={{
                       position:"absolute", top:toY(ev.start), height:px_h,
@@ -546,7 +562,7 @@ export default function App() {
                       )}
                     </div>
                     {!groupMode && (
-                      <div className="rz" onMouseDown={e => { e.stopPropagation(); beginResize(e, ev.id); }}
+                      <div className="rz" onMouseDown={e => { e.stopPropagation(); beginResize(e, ev.id); }} onTouchStart={e => { e.stopPropagation(); beginResize(e, ev.id); }}
                         style={{ position:"absolute", bottom:0, left:0, right:0, height:10, cursor:"ns-resize", display:"flex", alignItems:"center", justifyContent:"center", background:"linear-gradient(transparent,rgba(255,255,255,0.06))", borderRadius:"0 0 4px 4px" }}>
                         <div style={{ width:18, height:2, borderRadius:1, background:"rgba(255,255,255,0.2)" }}/>
                       </div>
