@@ -245,22 +245,27 @@ export default function App() {
       if (!d) return;
       dragRef.current = null;
       setActive(false);
-      // Save the final positions to DB after drag ends
+      // Save final positions to DB — works for both mouse and touch
       setEvents(prev => {
-        const changed = d.ids
-          ? prev.filter(ev => d.ids.includes(ev.id))
-          : prev.filter(ev => ev.id === d.evId);
-        changed.forEach(ev => supabase.from("events").update(evToDB(ev)).eq("id", ev.id));
+        let changed;
+        if (d.type === "move")   changed = prev.filter(ev => d.ids && d.ids.includes(ev.id));
+        if (d.type === "resize") changed = prev.filter(ev => ev.id === d.evId);
+        if (changed && changed.length > 0) {
+          changed.forEach(ev => supabase.from("events").update(evToDB(ev)).eq("id", ev.id));
+        }
         return prev;
       });
     }
     // Touch support — extract coords from first touch point, reuse same move/up logic
-    function onTouchMove(e) { const t = e.touches[0]; if (t) onMove({ clientX:t.clientX, clientY:t.clientY }); }
+    function onTouchMove(e) {
+      if (dragRef.current) e.preventDefault(); // freeze page scroll while dragging
+      const t = e.touches[0]; if (t) onMove({ clientX:t.clientX, clientY:t.clientY });
+    }
     function onTouchEnd()   { onUp(); }
 
     window.addEventListener("mousemove",   onMove);
     window.addEventListener("mouseup",     onUp);
-    window.addEventListener("touchmove",   onTouchMove, { passive:true });
+    window.addEventListener("touchmove",   onTouchMove, { passive:false }); // passive:false needed for preventDefault
     window.addEventListener("touchend",    onTouchEnd);
     window.addEventListener("touchcancel", onTouchEnd);
     return () => {
